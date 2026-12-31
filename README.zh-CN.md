@@ -140,6 +140,8 @@ npm run check
 ```
 
 该命令检查配置解析、菜单生成、注入源码生成、本地 API 启动、任务更新、对话归属和重启后的数据持久化。
+相同的 Node 22/24 直接路径检查会在 GitHub Actions 的 Ubuntu runner 上运行；
+它不会启动 Codex Desktop，与已安装 macOS 应用的兼容性仍需按上述方式在本地验证。
 
 核心目录：
 

@@ -142,6 +142,9 @@ npm run check
 ```
 
 This checks config parsing, generated menu definitions, injection source generation, local API startup, task updates, thread attribution, and restart persistence.
+The same Node 22/24 direct-path check runs in GitHub Actions on Ubuntu; it does
+not launch Codex Desktop. Compatibility against the installed macOS app must
+still be verified locally as described above.
 
 Key directories:
 

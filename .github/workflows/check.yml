@@ -16,7 +16,9 @@ permissions:
 jobs:
   direct-path:
     name: Node ${{ matrix.node }} direct path
-    runs-on: macos-latest
+    # This check uses Node built-ins only; macOS-only Codex Desktop behavior is
+    # covered by the documented local verification path.
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
