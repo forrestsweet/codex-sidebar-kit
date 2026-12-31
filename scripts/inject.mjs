@@ -8,7 +8,11 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const config = publicConfig(sidebarConfig);
   const baseUrl = process.env.SIDEBAR_KIT_URL || "http://127.0.0.1:43119";
-  const source = await buildInjectionSource({ config, baseUrl });
+  const source = await buildInjectionSource({
+    config,
+    baseUrl,
+    authToken: process.env.SIDEBAR_KIT_TOKEN,
+  });
   const target = await waitForTarget(options.port, 25_000);
   const cdp = new CdpConnection(target.webSocketDebuggerUrl);
   await cdp.open();
@@ -105,10 +109,18 @@ async function loadFrameDocument(cdp, request) {
   if (pageUrl.origin !== allowedOrigin || !pageUrl.pathname.startsWith("/app/")) {
     throw new Error("Sidebar frame URL is outside the configured local app");
   }
-  const response = await fetch(pageUrl, { signal: AbortSignal.timeout(5_000) });
+  const authToken = process.env.SIDEBAR_KIT_TOKEN;
+  const response = await fetch(pageUrl, {
+    headers: authToken ? { "x-sidebar-kit-token": authToken } : undefined,
+    signal: AbortSignal.timeout(5_000),
+  });
   if (!response.ok) throw new Error(`Sidebar app returned HTTP ${response.status}`);
   const html = await response.text();
-  const boot = `<base href=${JSON.stringify(pageUrl.href)}><script>globalThis.__CODEX_SIDEBAR_MENU_ID__=${JSON.stringify(request.menuId)};<\/script>`;
+  const bootPayload = {
+    menuId: request.menuId,
+    authToken: authToken || "",
+  };
+  const boot = `<base href=${JSON.stringify(pageUrl.href)}><script>globalThis.__CODEX_SIDEBAR_BOOT__=${JSON.stringify(bootPayload).replaceAll("<", "\\u003c")};<\/script>`;
   const documentHtml = html.includes("<head>")
     ? html.replace("<head>", `<head>${boot}`)
     : `${boot}${html}`;

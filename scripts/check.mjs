@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -30,9 +31,15 @@ for (const file of files) {
 const config = publicConfig(sidebarConfig);
 assert.equal(config.menus.length, 3);
 assert.deepEqual(config.menus.map((menu) => menu.id), ["tasks", "links", "docs"]);
-const injection = await buildInjectionSource({ config, baseUrl: "http://127.0.0.1:43119" });
+const sessionToken = "check-session-token-not-a-real-secret";
+const injection = await buildInjectionSource({
+  config,
+  baseUrl: "http://127.0.0.1:43119",
+  authToken: sessionToken,
+});
 assert.match(injection, /Agent Tasks/);
 assert.match(injection, /native\.prepareTask/);
+assert.ok(injection.includes(sessionToken), "Injection source must carry the per-session token");
 
 const port = await freePort();
 const dataDirectory = await mkdtemp(path.join(os.tmpdir(), "codex-sidebar-kit-check-"));
@@ -40,6 +47,7 @@ const serverEnvironment = {
   ...process.env,
   SIDEBAR_KIT_PORT: String(port),
   SIDEBAR_KIT_DATA_DIR: dataDirectory,
+  SIDEBAR_KIT_TOKEN: sessionToken,
 };
 const startServer = () => spawn(process.execPath, [path.join(ROOT, "server/index.mjs")], {
   cwd: ROOT,
@@ -50,12 +58,20 @@ const server = startServer();
 let restartedServer = null;
 try {
   await waitForUrl(`http://127.0.0.1:${port}/health`);
-  const liveConfig = await fetch(`http://127.0.0.1:${port}/api/config`).then((response) => response.json());
+  const sandboxHeaders = {
+    origin: "null",
+    "x-sidebar-kit-token": sessionToken,
+  };
+  const liveConfig = await fetch(`http://127.0.0.1:${port}/api/config`, {
+    headers: sandboxHeaders,
+  }).then((response) => response.json());
   assert.equal(liveConfig.menus.length, 3);
-  const before = await fetch(`http://127.0.0.1:${port}/api/tasks/KIT-101`).then((response) => response.json());
+  const before = await fetch(`http://127.0.0.1:${port}/api/tasks/KIT-101`, {
+    headers: sandboxHeaders,
+  }).then((response) => response.json());
   const moved = await fetch(`http://127.0.0.1:${port}/api/tasks/KIT-101/status`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { ...sandboxHeaders, "content-type": "application/json" },
     body: JSON.stringify({ status: "in_progress", threadId: "check-thread" }),
   }).then((response) => response.json());
   assert.equal(moved.task.status, "in_progress");
@@ -68,11 +84,77 @@ try {
   const persisted = await fetch(`http://127.0.0.1:${port}/api/tasks/KIT-101`).then((response) => response.json());
   assert.equal(persisted.task.status, "in_progress");
   assert.equal(persisted.task.threadId, "check-thread");
-  console.log("Direct path verified: config → 3 menus → task API → status/thread sync → restart persistence");
+  const cli = spawnSync(process.execPath, [path.join(ROOT, "scripts/sidebarctl.mjs"), "task", "get", "KIT-101"], {
+    env: { ...serverEnvironment, SIDEBAR_KIT_URL: `http://127.0.0.1:${port}` },
+    encoding: "utf8",
+  });
+  assert.equal(cli.status, 0, cli.stderr || "sidebarctl failed");
+  assert.equal(JSON.parse(cli.stdout).task.threadId, "check-thread");
+  const evilOriginResponse = await fetch(`http://127.0.0.1:${port}/api/tasks`, {
+    headers: { origin: "https://attacker.example" },
+  });
+  assert.equal(evilOriginResponse.status, 403);
+  assert.equal(evilOriginResponse.headers.get("access-control-allow-origin"), null);
+  const untrustedMutation = await fetch(`http://127.0.0.1:${port}/api/tasks/KIT-101/status`, {
+    method: "POST",
+    headers: { origin: "https://attacker.example", "content-type": "text/plain" },
+    body: JSON.stringify({ status: "done" }),
+  });
+  assert.equal(untrustedMutation.status, 403);
+  const unchanged = await fetch(`http://127.0.0.1:${port}/api/tasks/KIT-101`, {
+    headers: sandboxHeaders,
+  }).then((response) => response.json());
+  assert.equal(unchanged.task.status, "in_progress");
+  const sandboxWithoutToken = await fetch(`http://127.0.0.1:${port}/api/tasks`, {
+    headers: { origin: "null" },
+  });
+  assert.equal(sandboxWithoutToken.status, 403);
+  const sandboxWithWrongToken = await fetch(`http://127.0.0.1:${port}/api/tasks`, {
+    headers: { origin: "null", "x-sidebar-kit-token": "wrong-token" },
+  });
+  assert.equal(sandboxWithWrongToken.status, 403);
+  const sandboxModule = await fetch(`http://127.0.0.1:${port}/bridge.js`, {
+    headers: { origin: "null" },
+  });
+  assert.equal(sandboxModule.status, 200);
+  const preflight = await fetch(`http://127.0.0.1:${port}/api/tasks`, {
+    method: "OPTIONS",
+    headers: {
+      origin: "null",
+      "access-control-request-method": "GET",
+      "access-control-request-headers": "x-sidebar-kit-token",
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), "null");
+  const evilPreflight = await fetch(`http://127.0.0.1:${port}/api/tasks`, {
+    method: "OPTIONS",
+    headers: { origin: "https://attacker.example", "access-control-request-method": "GET" },
+  });
+  assert.equal(evilPreflight.status, 403);
+  await assertHostRejected(port);
+  console.log("Direct path verified: config → 3 menus → authenticated browser bridge → local API → persistence");
 } finally {
   if (server.exitCode === null) server.kill("SIGTERM");
   if (restartedServer?.exitCode === null) restartedServer.kill("SIGTERM");
   await rm(dataDirectory, { recursive: true, force: true });
+}
+
+function assertHostRejected(port) {
+  return new Promise((resolve, reject) => {
+    const request = http.request({
+      hostname: "127.0.0.1",
+      port,
+      path: "/api/tasks",
+      headers: { host: "attacker.example" },
+    }, (response) => {
+      response.resume();
+      if (response.statusCode === 403) resolve();
+      else reject(new Error(`Expected host rejection, got HTTP ${response.statusCode}`));
+    });
+    request.once("error", reject);
+    request.end();
+  });
 }
 
 function freePort() {

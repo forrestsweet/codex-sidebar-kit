@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
+import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import sidebarConfig from "../sidebar.config.mjs";
@@ -15,8 +16,16 @@ const DATA_ROOT = process.env.SIDEBAR_KIT_DATA_DIR
 const STATE_FILE = path.join(DATA_ROOT, "demo-tasks.json");
 const HOST = process.env.SIDEBAR_KIT_HOST || "127.0.0.1";
 const PORT = Number(process.env.SIDEBAR_KIT_PORT || 43119);
+const AUTH_TOKEN = process.env.SIDEBAR_KIT_TOKEN || "";
+const primaryAuthority = HOST.includes(":") ? `[${HOST}]:${PORT}` : `${HOST}:${PORT}`;
+const ALLOWED_HOSTS = new Set([primaryAuthority, `localhost:${PORT}`]);
+const ALLOWED_ORIGINS = new Set([`http://${primaryAuthority}`, `http://localhost:${PORT}`]);
 const config = publicConfig(sidebarConfig);
 const clients = new Set();
+
+if (!["127.0.0.1", "localhost", "::1"].includes(HOST)) {
+  throw new Error("SIDEBAR_KIT_HOST must be a loopback host");
+}
 
 const DEFAULT_TASKS = [
   {
@@ -66,9 +75,42 @@ function json(response, statusCode, value) {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(body),
     "cache-control": "no-store",
-    "access-control-allow-origin": "*",
   });
   response.end(body);
+}
+
+function tokenMatches(value) {
+  if (!AUTH_TOKEN || typeof value !== "string") return false;
+  const actual = Buffer.from(value);
+  const expected = Buffer.from(AUTH_TOKEN);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function requestAuthority(request) {
+  return typeof request.headers.host === "string" ? request.headers.host.toLowerCase() : "";
+}
+
+function requestOrigin(request) {
+  return typeof request.headers.origin === "string" ? request.headers.origin : "";
+}
+
+function isAllowedRequest(request) {
+  if (!ALLOWED_HOSTS.has(requestAuthority(request))) return false;
+  const origin = requestOrigin(request);
+  if (!origin || ALLOWED_ORIGINS.has(origin)) return true;
+  const pathname = new URL(request.url || "/", "http://127.0.0.1").pathname;
+  if (origin === "null" && (request.method === "GET" || request.method === "HEAD") && !pathname.startsWith("/api/")) {
+    return true;
+  }
+  if (request.method === "OPTIONS" && origin === "null") return true;
+  return origin === "null" && tokenMatches(request.headers["x-sidebar-kit-token"]);
+}
+
+function applyCors(request, response) {
+  const origin = requestOrigin(request);
+  if (origin === "null") response.setHeader("access-control-allow-origin", "null");
+  else if (ALLOWED_ORIGINS.has(origin)) response.setHeader("access-control-allow-origin", origin);
+  if (origin) response.setHeader("vary", "Origin");
 }
 
 async function readJson(request) {
@@ -130,7 +172,6 @@ async function serveStatic(response, filePath) {
       "content-type": mimeTypes[path.extname(normalized)] || "application/octet-stream",
       "content-length": metadata.size,
       "cache-control": "no-store",
-      "access-control-allow-origin": "*",
     });
     createReadStream(normalized).pipe(response);
   } catch {
@@ -140,7 +181,20 @@ async function serveStatic(response, filePath) {
 
 const server = http.createServer(async (request, response) => {
   try {
-    const url = new URL(request.url || "/", `http://${request.headers.host || `${HOST}:${PORT}`}`);
+    if (!isAllowedRequest(request)) {
+      return json(response, 403, { error: "Request origin or host is not allowed" });
+    }
+    applyCors(request, response);
+    if (request.method === "OPTIONS") {
+      response.writeHead(204, {
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "content-type, x-sidebar-kit-token",
+        "access-control-max-age": "600",
+      });
+      response.end();
+      return;
+    }
+    const url = new URL(request.url || "/", `http://${request.headers.host}`);
 
     if (request.method === "GET" && url.pathname === "/health") {
       return json(response, 200, { status: "ok", product: "codex-sidebar-kit" });
@@ -156,7 +210,6 @@ const server = http.createServer(async (request, response) => {
         "content-type": "text/event-stream",
         "cache-control": "no-store",
         connection: "keep-alive",
-        "access-control-allow-origin": "*",
       });
       response.write("event: ready\ndata: {}\n\n");
       clients.add(response);

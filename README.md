@@ -43,6 +43,11 @@ This starts the example app, opens a separate Codex window with an isolated prof
 | Skill-powered sync | Let the native agent update task status, comments, and conversation attribution in your app. |
 | Local-first runtime | Serve your UI and task data on loopback; no patched `app.asar` or hidden `codex exec` agent. |
 
+The local server rejects non-loopback `Host` headers and cross-origin browser
+requests. The launcher also creates a fresh per-run token for calls from the
+sandboxed sidebar document, so another website cannot read or modify your task
+data through `127.0.0.1`.
+
 The included example contains **Agent Tasks**, **Quick Links**, and **Project Guide**. Custom menus appear below Codex's native shortcuts and above its pinned conversations and projects.
 
 ## Configure your menus

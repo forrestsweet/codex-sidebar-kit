@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const baseUrl = process.env.SIDEBAR_KIT_URL || "http://127.0.0.1:43119";
+const authToken = process.env.SIDEBAR_KIT_TOKEN || "";
 const [resource, action, ...args] = process.argv.slice(2);
 
 try {
@@ -30,7 +31,10 @@ try {
 async function request(method, pathname, body) {
   const response = await fetch(new URL(pathname, baseUrl), {
     method,
-    headers: body ? { "content-type": "application/json" } : undefined,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...(authToken ? { "x-sidebar-kit-token": authToken } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(5_000),
   });

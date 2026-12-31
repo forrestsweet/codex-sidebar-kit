@@ -2,6 +2,13 @@ const CHANNEL = "codex-sidebar-kit/v1";
 const pending = new Map();
 const contextListeners = new Set();
 
+export function apiFetch(input, init = {}) {
+  const authToken = globalThis.__CODEX_SIDEBAR_BOOT__?.authToken;
+  const headers = new Headers(init.headers);
+  if (authToken) headers.set("x-sidebar-kit-token", authToken);
+  return fetch(input, { ...init, headers });
+}
+
 function embedded() {
   return window.parent !== window;
 }

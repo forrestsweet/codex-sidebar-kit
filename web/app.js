@@ -1,11 +1,13 @@
-import { codex } from "/bridge.js";
+import { apiFetch, codex } from "/bridge.js";
 
 const app = document.querySelector("#app");
-const menuId = globalThis.__CODEX_SIDEBAR_MENU_ID__
+const menuId = globalThis.__CODEX_SIDEBAR_BOOT__?.menuId
   || window.location.pathname.split("/").filter(Boolean).at(-1)
   || "tasks";
 let config;
 let hostContext = null;
+let renderedMenuId = null;
+let renderedTasks = "";
 const memoryStorage = new Map();
 
 function storedValue(key) {
@@ -61,7 +63,11 @@ function statusLabel(status) {
 }
 
 async function tasksView(menu) {
-  const { tasks } = await fetch("/api/tasks").then((response) => response.json());
+  const { tasks } = await apiFetch("/api/tasks").then((response) => response.json());
+  const serializedTasks = JSON.stringify(tasks);
+  if (renderedMenuId === menu.id && renderedTasks === serializedTasks) return;
+  renderedMenuId = menu.id;
+  renderedTasks = serializedTasks;
   const columns = ["todo", "in_progress", "in_review"];
   const board = columns.map((status) => `
     <section class="task-column">
@@ -127,6 +133,8 @@ async function tasksView(menu) {
 }
 
 function linksView(menu) {
+  renderedMenuId = menu.id;
+  renderedTasks = "";
   const links = [
     ["GitHub", "Review pull requests and issues", "https://github.com"],
     ["OpenAI Docs", "Codex, Skills, and Automation guidance", "https://developers.openai.com"],
@@ -150,6 +158,8 @@ function linksView(menu) {
 }
 
 function docsView(menu) {
+  renderedMenuId = menu.id;
+  renderedTasks = "";
   app.innerHTML = shell(`
     <section class="hero docs-hero">
       <span class="eyebrow">STARTER ARCHITECTURE</span>
@@ -165,7 +175,7 @@ function docsView(menu) {
 }
 
 async function render() {
-  config = await fetch("/api/config").then((response) => response.json());
+  config = await apiFetch("/api/config").then((response) => response.json());
   const menu = config.menus.find((candidate) => candidate.id === menuId) || config.menus[0];
   if (codex.embedded()) {
     try {
@@ -177,11 +187,15 @@ async function render() {
   return docsView(menu);
 }
 
-const events = new EventSource("/api/events");
-events.addEventListener("task.updated", () => {
-  if (menuId === "tasks") void render();
-});
-
 render().catch((error) => {
   app.innerHTML = `<pre class="fatal-error">${escapeHtml(error.stack || error.message)}</pre>`;
 });
+
+let refreshing = false;
+window.setInterval(() => {
+  if (menuId !== "tasks" || document.hidden || refreshing || document.activeElement?.id === "workspace") return;
+  refreshing = true;
+  void render().catch(() => {}).finally(() => {
+    refreshing = false;
+  });
+}, 2_000);

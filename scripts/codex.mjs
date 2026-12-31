@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { access, lstat, mkdir, readlink, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +12,7 @@ import sidebarConfig from "../sidebar.config.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const debugPort = Number(process.env.SIDEBAR_KIT_CDP_PORT || 9229);
 const webPort = Number(process.env.SIDEBAR_KIT_PORT || 43119);
+const sessionToken = randomBytes(32).toString("base64url");
 const appPath = process.env.CODEX_APP_PATH || await findCodexApp();
 const profilePath = process.env.SIDEBAR_KIT_CODEX_PROFILE
   || path.join(os.homedir(), "Library/Application Support/Codex Sidebar Kit/codex-profile");
@@ -22,6 +24,7 @@ const appEnvironment = {
   ...process.env,
   SIDEBAR_KIT_URL: appUrl,
   SIDEBAR_KIT_CLI_PATH: path.join(ROOT, "scripts/sidebarctl.mjs"),
+  SIDEBAR_KIT_TOKEN: sessionToken,
 };
 
 const server = start(process.execPath, [path.join(ROOT, "server/index.mjs")], {
