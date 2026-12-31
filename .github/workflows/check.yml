@@ -16,7 +16,7 @@ permissions:
 jobs:
   direct-path:
     name: Node ${{ matrix.node }} direct path
-    runs-on: macos-14
+    runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
