@@ -46,7 +46,9 @@ function shell(content, menu) {
         </div>
         <div class="topbar-actions">
           <span class="native-pill"><i></i>${codex.embedded() ? "Connected to Codex" : "Browser preview"}</span>
-          <a class="star-button" href="${escapeHtml(config.repositoryUrl)}" target="_blank" rel="noreferrer">★ Star on GitHub</a>
+          ${config.repositoryUrl
+            ? `<a class="repository-button" href="${escapeHtml(config.repositoryUrl)}" target="_blank" rel="noreferrer">Repository <span>↗</span></a>`
+            : ""}
         </div>
       </header>
       ${content}
@@ -135,22 +137,17 @@ async function tasksView(menu) {
 function linksView(menu) {
   renderedMenuId = menu.id;
   renderedTasks = "";
-  const links = [
-    ["GitHub", "Review pull requests and issues", "https://github.com"],
-    ["OpenAI Docs", "Codex, Skills, and Automation guidance", "https://developers.openai.com"],
-    ["Local App", "Your internal dashboard or tool", "http://127.0.0.1:3000"],
-  ];
   app.innerHTML = shell(`
     <section class="hero">
-      <span class="eyebrow">ONE SIDEBAR · MANY TOOLS</span>
-      <h1>Keep your working set<br />inside Codex.</h1>
-      <p>Each menu can load a route from this app or an independently hosted local tool.</p>
+      <span class="eyebrow">YOUR WORKING SET</span>
+      <h1>Keep the tools you use<br />within reach.</h1>
+      <p>Open the references and local tools that belong to this workflow.</p>
     </section>
     <section class="link-grid">
-      ${links.map(([name, description, url], index) => `
-        <a href="${escapeHtml(url)}" target="_blank" rel="noreferrer" class="link-card">
+      ${menu.links.map((link, index) => `
+        <a href="${escapeHtml(link.url)}" target="_blank" rel="noreferrer" class="link-card">
           <span class="link-number">0${index + 1}</span>
-          <div><h2>${escapeHtml(name)}</h2><p>${escapeHtml(description)}</p></div>
+          <div><h2>${escapeHtml(link.name)}</h2><p>${escapeHtml(link.description)}</p></div>
           <b>↗</b>
         </a>`).join("")}
     </section>
@@ -182,9 +179,8 @@ async function render() {
       hostContext = await codex.context.get();
     } catch {}
   }
-  if (menu.id === "tasks") return tasksView(menu);
-  if (menu.id === "links") return linksView(menu);
-  return docsView(menu);
+  const views = { tasks: tasksView, links: linksView, docs: docsView };
+  return views[menu.view](menu);
 }
 
 render().catch((error) => {

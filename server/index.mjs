@@ -41,7 +41,7 @@ const DEFAULT_TASKS = [
   {
     id: "KIT-102",
     title: "Add a fourth menu",
-    description: "Use sidebar.config.mjs and verify the entry appears after refresh.",
+    description: "Choose a supported view in sidebar.config.mjs and verify the menu appears.",
     status: "todo",
     priority: "Medium",
     version: 1,

@@ -3,6 +3,7 @@
 import sidebarConfig from "../sidebar.config.mjs";
 import { buildInjectionSource } from "../runtime/build-injection.mjs";
 import { publicConfig } from "../server/config.mjs";
+import { pathToFileURL } from "node:url";
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
@@ -97,18 +98,26 @@ async function handleHostRequest(cdp, payload) {
   }
 }
 
-async function loadFrameDocument(cdp, request) {
+export function validateFrameRequest(request, baseUrl = process.env.SIDEBAR_KIT_URL || "http://127.0.0.1:43119") {
   if (!/^codex-sidebar-kit-[a-z][a-z0-9-]{1,47}$/.test(request.frameName || "")) {
     throw new Error("Invalid sidebar frame name");
   }
   if (!/^[a-z][a-z0-9-]{1,47}$/.test(request.menuId || "")) {
     throw new Error("Invalid sidebar menu id");
   }
+  if (request.frameName !== `codex-sidebar-kit-${request.menuId}`) {
+    throw new Error("Sidebar frame name does not match the menu id");
+  }
   const pageUrl = new URL(request.pageUrl);
-  const allowedOrigin = new URL(process.env.SIDEBAR_KIT_URL || "http://127.0.0.1:43119").origin;
-  if (pageUrl.origin !== allowedOrigin || !pageUrl.pathname.startsWith("/app/")) {
+  const allowedOrigin = new URL(baseUrl).origin;
+  if (pageUrl.username || pageUrl.password || pageUrl.origin !== allowedOrigin || !pageUrl.pathname.startsWith("/app/")) {
     throw new Error("Sidebar frame URL is outside the configured local app");
   }
+  return { pageUrl, frameName: request.frameName, menuId: request.menuId };
+}
+
+async function loadFrameDocument(cdp, request) {
+  const { pageUrl, frameName, menuId } = validateFrameRequest(request);
   const authToken = process.env.SIDEBAR_KIT_TOKEN;
   const response = await fetch(pageUrl, {
     headers: authToken ? { "x-sidebar-kit-token": authToken } : undefined,
@@ -117,7 +126,7 @@ async function loadFrameDocument(cdp, request) {
   if (!response.ok) throw new Error(`Sidebar app returned HTTP ${response.status}`);
   const html = await response.text();
   const bootPayload = {
-    menuId: request.menuId,
+    menuId,
     authToken: authToken || "",
   };
   const boot = `<base href=${JSON.stringify(pageUrl.href)}><script>globalThis.__CODEX_SIDEBAR_BOOT__=${JSON.stringify(bootPayload).replaceAll("<", "\\u003c")};<\/script>`;
@@ -127,7 +136,7 @@ async function loadFrameDocument(cdp, request) {
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     const { frameTree } = await cdp.send("Page.getFrameTree");
-    const frame = findFrameByName(frameTree, request.frameName);
+    const frame = findFrameByName(frameTree, frameName);
     if (frame) {
       await cdp.send("Page.setDocumentContent", { frameId: frame.id, html: documentHtml });
       return;
@@ -146,7 +155,7 @@ function findFrameByName(tree, name) {
   return null;
 }
 
-async function prefillComposer(cdp, prompt) {
+export async function prefillComposer(cdp, prompt) {
   const deadline = Date.now() + 8_000;
   while (Date.now() < deadline) {
     const prepared = await cdp.send("Runtime.evaluate", {
@@ -160,7 +169,7 @@ async function prefillComposer(cdp, prompt) {
         range.selectNodeContents(editor);
         selection.removeAllRanges();
         selection.addRange(range);
-        return { ready: true, text: editor.textContent || "" };
+        return { ready: true, text: (editor.textContent || "").trim() };
       })()`,
       returnByValue: true,
     });
@@ -168,14 +177,14 @@ async function prefillComposer(cdp, prompt) {
       await new Promise((resolve) => setTimeout(resolve, 80));
       continue;
     }
-    if (prepared.result.value.text.includes(prompt)) return;
+    if (prepared.result.value.text === prompt) return;
     await cdp.send("Input.insertText", { text: prompt });
     await new Promise((resolve) => setTimeout(resolve, 120));
     const verified = await cdp.send("Runtime.evaluate", {
       expression: `(() => {
         const editor = Array.from(document.querySelectorAll('[data-codex-composer="true"][contenteditable="true"]'))
           .find((candidate) => candidate.getClientRects().length > 0);
-        return Boolean(editor && (editor.textContent || "").includes(${JSON.stringify(prompt)}));
+        return Boolean(editor && (editor.textContent || "").trim() === ${JSON.stringify(prompt)});
       })()`,
       returnByValue: true,
     });
@@ -256,4 +265,4 @@ class CdpConnection {
   }
 }
 
-await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

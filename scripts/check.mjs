@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import sidebarConfig from "../sidebar.config.mjs";
 import { buildInjectionSource } from "../runtime/build-injection.mjs";
 import { publicConfig } from "../server/config.mjs";
+import { prefillComposer, validateFrameRequest } from "./inject.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const files = [
@@ -31,13 +32,95 @@ for (const file of files) {
 const config = publicConfig(sidebarConfig);
 assert.equal(config.menus.length, 3);
 assert.deepEqual(config.menus.map((menu) => menu.id), ["tasks", "links", "docs"]);
+assert.deepEqual(config.menus.map((menu) => menu.view), ["tasks", "links", "docs"]);
+assert.equal(config.menus[1].links.length, 3);
+assert.equal(config.menus[1].links[0].name, "GitHub");
+assert.throws(
+  () => publicConfig({
+    ...sidebarConfig,
+    menus: [{ ...sidebarConfig.menus[0], view: "unknown" }],
+  }),
+  /needs a view of tasks, links, or docs/,
+);
+assert.throws(
+  () => publicConfig({
+    ...sidebarConfig,
+    menus: [{
+      id: "links",
+      label: "Links",
+      path: "/app/links",
+      view: "links",
+      links: [{ name: "Unsafe", url: "javascript:alert(1)" }],
+    }],
+  }),
+  /must use http or https/,
+);
+assert.throws(
+  () => publicConfig({
+    ...sidebarConfig,
+    menus: [{ ...sidebarConfig.menus[0], links: sidebarConfig.menus[1].links }],
+  }),
+  /can only define links with the links view/,
+);
+const frameBaseUrl = "http://127.0.0.1:43119";
+const validFrame = validateFrameRequest({
+  frameName: "codex-sidebar-kit-tasks",
+  menuId: "tasks",
+  pageUrl: `${frameBaseUrl}/app/tasks`,
+}, frameBaseUrl);
+assert.equal(validFrame.pageUrl.pathname, "/app/tasks");
+assert.throws(
+  () => validateFrameRequest({
+    frameName: "codex-sidebar-kit-tasks",
+    menuId: "tasks",
+    pageUrl: "https://attacker.example/app/tasks",
+  }, frameBaseUrl),
+  /outside the configured local app/,
+);
+assert.throws(
+  () => validateFrameRequest({
+    frameName: "codex-sidebar-kit-links",
+    menuId: "tasks",
+    pageUrl: `${frameBaseUrl}/app/tasks`,
+  }, frameBaseUrl),
+  /does not match/,
+);
+assert.throws(
+  () => validateFrameRequest({
+    frameName: "codex-sidebar-kit-tasks",
+    menuId: "tasks",
+    pageUrl: "http://user:pass@127.0.0.1:43119/app/tasks",
+  }, frameBaseUrl),
+  /outside the configured local app/,
+);
+const prompt = "[scope] Verify the native composer handoff.";
+const insertedPrompts = [];
+let evaluateCalls = 0;
+const fakeCdp = {
+  async send(method, params) {
+    if (method === "Input.insertText") {
+      insertedPrompts.push(params.text);
+      return {};
+    }
+    if (method !== "Runtime.evaluate") throw new Error(`Unexpected CDP method: ${method}`);
+    evaluateCalls += 1;
+    if (evaluateCalls === 1) {
+      return { result: { value: { ready: true, text: "Earlier draft" } } };
+    }
+    assert.ok(params.expression.includes(`=== ${JSON.stringify(prompt)}`));
+    return { result: { value: true } };
+  },
+};
+await prefillComposer(fakeCdp, prompt);
+assert.deepEqual(insertedPrompts, [prompt]);
 const sessionToken = "check-session-token-not-a-real-secret";
 const injection = await buildInjectionSource({
   config,
-  baseUrl: "http://127.0.0.1:43119",
+  baseUrl: frameBaseUrl,
   authToken: sessionToken,
 });
 assert.match(injection, /Agent Tasks/);
+assert.match(injection, /Review pull requests and issues/);
 assert.match(injection, /native\.prepareTask/);
 assert.ok(injection.includes(sessionToken), "Injection source must carry the per-session token");
 

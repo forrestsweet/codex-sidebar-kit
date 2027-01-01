@@ -38,7 +38,7 @@ This starts the example app, opens a separate Codex window with an isolated prof
 
 | Capability | What it enables |
 | --- | --- |
-| Multiple sidebar apps | Create menus with independent labels, icons, routes, and permissions from one config. |
+| Multiple sidebar apps | Create menus with independent labels, icons, routes, views, links, and permissions from one config. |
 | Native Codex handoff | Select a workspace and prepare a task in the native Codex composer for the user to send. |
 | Skill-powered sync | Let the native agent update task status, comments, and conversation attribution in your app. |
 | Local-first runtime | Serve your UI and task data on loopback; no patched `app.asar` or hidden `codex exec` agent. |
@@ -65,6 +65,7 @@ export default {
       label: "Agent Tasks",
       icon: "check-square",
       path: "/app/tasks",
+      view: "tasks",
       capabilities: ["context", "native-task", "open-thread"],
       skill: "skills/sidebar-tasks",
     },
@@ -73,13 +74,33 @@ export default {
       label: "Quick Links",
       icon: "link",
       path: "/app/links",
+      view: "links",
       capabilities: ["context"],
+      links: [
+        {
+          name: "Project board",
+          description: "Open the team's planning board",
+          url: "https://example.com/board",
+        },
+      ],
     },
   ],
 };
 ```
 
 Built-in icons are `check-square`, `link`, `book-open`, and `panel-left`. Each menu receives only the capabilities it declares.
+
+Each menu declares one shipped view:
+
+| View | Configuration | Rendering |
+| --- | --- | --- |
+| `tasks` | Task capabilities and optional Skill | Native Codex handoff board |
+| `links` | 1–8 HTTP(S) entries in `links` | Config-driven link grid that opens outside the sandbox |
+| `docs` | No additional fields | Architecture guide for the starter |
+
+To add a wholly different screen, implement its renderer in `web/app.js` and
+select it from the view registry in that file. The configuration schema only
+advertises the three views shipped by this starter.
 
 ## Hand work to native Codex
 
@@ -141,7 +162,7 @@ Verify the current direct path:
 npm run check
 ```
 
-This checks config parsing, generated menu definitions, injection source generation, local API startup, task updates, thread attribution, and restart persistence.
+This checks config validation, generated menu definitions, frame URL boundaries, injection source generation, local API startup, task updates, thread attribution, and restart persistence.
 The same Node 22/24 direct-path check runs in GitHub Actions on Ubuntu; it does
 not launch Codex Desktop. Compatibility against the installed macOS app must
 still be verified locally as described above.
@@ -165,5 +186,3 @@ Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before changi
 ## License
 
 [Apache-2.0](LICENSE). This is an independent implementation and does not include OpenAI assets, modified application bundles, or another project's injector source.
-
-If this gives you a useful starting point, consider starring the repository—it helps other Codex builders discover it.

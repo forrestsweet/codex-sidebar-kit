@@ -38,7 +38,7 @@ npm run codex
 
 | 能力 | 用途 |
 | --- | --- |
-| 多个侧栏应用 | 用一个配置声明各自独立的名称、图标、路由和权限。 |
+| 多个侧栏应用 | 用一个配置声明各自独立的名称、图标、路由、视图、链接和权限。 |
 | 原生 Codex 任务交接 | 选择工作目录，把任务预填到原生 Codex 输入框中，由用户确认发送。 |
 | Skill 状态回写 | 让原生智能体把任务状态、评论和对话归属同步回你的应用。 |
 | 本地优先运行 | UI 与任务数据运行在本机回环地址；不修改 `app.asar`，也不在后台运行隐藏的 `codex exec` 智能体。 |
@@ -63,6 +63,7 @@ export default {
       label: "Agent Tasks",
       icon: "check-square",
       path: "/app/tasks",
+      view: "tasks",
       capabilities: ["context", "native-task", "open-thread"],
       skill: "skills/sidebar-tasks",
     },
@@ -71,13 +72,32 @@ export default {
       label: "Quick Links",
       icon: "link",
       path: "/app/links",
+      view: "links",
       capabilities: ["context"],
+      links: [
+        {
+          name: "Project board",
+          description: "Open the team's planning board",
+          url: "https://example.com/board",
+        },
+      ],
     },
   ],
 };
 ```
 
 内置图标包括 `check-square`、`link`、`book-open` 和 `panel-left`。每个菜单只能使用自己显式声明的能力。
+
+每个菜单都要声明一种内置视图：
+
+| 视图 | 配置 | 渲染结果 |
+| --- | --- | --- |
+| `tasks` | 任务能力与可选 Skill | 原生 Codex 交接看板 |
+| `links` | `links` 中 1–8 条 HTTP(S) 链接 | 由配置驱动的外链卡片，在沙箱外打开 |
+| `docs` | 无额外字段 | 模板的架构说明 |
+
+如需完全不同的页面，请在 `web/app.js` 中实现渲染器，并在该文件的视图注册表中选用。
+当前配置校验只声明这个模板自带的三种视图。
 
 ## 把工作交给原生 Codex
 
@@ -139,7 +159,7 @@ npm run dev
 npm run check
 ```
 
-该命令检查配置解析、菜单生成、注入源码生成、本地 API 启动、任务更新、对话归属和重启后的数据持久化。
+该命令检查配置校验、菜单生成、iframe URL 边界、注入源码生成、本地 API 启动、任务更新、对话归属和重启后的数据持久化。
 相同的 Node 22/24 直接路径检查会在 GitHub Actions 的 Ubuntu runner 上运行；
 它不会启动 Codex Desktop，与已安装 macOS 应用的兼容性仍需按上述方式在本地验证。
 
@@ -162,5 +182,3 @@ skills/     原生智能体工作流模板
 ## 许可证
 
 [Apache-2.0](LICENSE)。这是一个独立实现，不包含 OpenAI 资产、修改后的应用包或其他项目的注入器源码。
-
-如果这个模板为你节省了时间，欢迎点一个 Star，让更多 Codex 开发者发现它。
