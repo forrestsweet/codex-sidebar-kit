@@ -3,6 +3,11 @@
 <p align="center"><strong>Add custom sidebar apps to Codex Desktop—and hand work to native Codex agents.</strong></p>
 
 <p align="center">
+  <a href="https://forrestsweet.github.io/codex-sidebar-kit/"><strong>Try the interactive browser preview</strong></a><br>
+  <sub>Sample data only · native handoff runs locally in the installed macOS app</sub>
+</p>
+
+<p align="center">
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
@@ -156,6 +161,17 @@ npm run dev
 
 Then open <http://127.0.0.1:43119/app/tasks>.
 
+Build the same configuration and sample tasks as a relocatable static preview for
+GitHub Pages:
+
+```bash
+npm run build:pages
+```
+
+The generated `_site/` uses relative browser assets, sample-only task data, and
+no local API. Its task board lets visitors inspect the native handoff prompt,
+simulate returned status changes, and reset the demo without contacting Codex.
+
 Verify the current direct path:
 
 ```bash
@@ -182,6 +198,16 @@ skills/     native agent workflow template
 This is an early preview built on an explicitly unofficial compatibility layer. If a Codex update breaks menus, embedded pages, or composer prefill, open a [compatibility report](https://github.com/forrestsweet/codex-sidebar-kit/issues/new?template=compatibility.yml) with the exact Codex version and sanitized reproduction steps.
 
 Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing compatibility selectors or native bridge behavior. Planned releases and compatibility work are tracked in [GitHub Issues](https://github.com/forrestsweet/codex-sidebar-kit/issues).
+
+## Project provenance and AI disclosure
+
+This project is an independent implementation. Its source, tests, documentation,
+and browser preview were created for this repository and do not copy or package
+another injector implementation or OpenAI application assets.
+
+OpenAI Codex assisted with implementation, verification, documentation, and
+repository maintenance under human direction. The repository keeps its test
+path public so the compatibility behavior and safety boundaries can be checked.
 
 ## License
 

@@ -35,3 +35,5 @@ jobs:
         run: npm ci
       - name: Verify the direct path
         run: npm run check
+      - name: Build the static browser preview
+        run: npm run build:pages

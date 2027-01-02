@@ -34,9 +34,9 @@ export default {
           url: "https://developers.openai.com",
         },
         {
-          name: "Local App",
-          description: "Your internal dashboard or tool",
-          url: "http://127.0.0.1:3000",
+          name: "Agent Skills",
+          description: "Skills, native handoff, and reusable workflow guidance",
+          url: "https://developers.openai.com/plugins/concepts/skills",
         },
       ],
     },

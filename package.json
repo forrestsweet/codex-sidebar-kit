@@ -1,6 +1,6 @@
 {
   "name": "codex-sidebar-kit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Build multi-menu sidebar apps that hand work to native Codex Desktop agents.",
   "type": "module",
   "private": true,
@@ -13,6 +13,7 @@
   },
   "scripts": {
     "dev": "node server/index.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
     "codex": "node scripts/codex.mjs",
     "inject": "node scripts/inject.mjs",
     "sidebarctl": "node scripts/sidebarctl.mjs",

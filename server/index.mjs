@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import sidebarConfig from "../sidebar.config.mjs";
 import { publicConfig } from "./config.mjs";
+import { DEFAULT_TASKS } from "./default-tasks.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB_ROOT = path.join(ROOT, "web");
@@ -27,38 +28,6 @@ if (!["127.0.0.1", "localhost", "::1"].includes(HOST)) {
   throw new Error("SIDEBAR_KIT_HOST must be a loopback host");
 }
 
-const DEFAULT_TASKS = [
-  {
-    id: "KIT-101",
-    title: "Polish the launch README",
-    description: "Make the first screen explain the value in under ten seconds.",
-    status: "todo",
-    priority: "High",
-    version: 1,
-    threadId: null,
-    comments: [],
-  },
-  {
-    id: "KIT-102",
-    title: "Add a fourth menu",
-    description: "Choose a supported view in sidebar.config.mjs and verify the menu appears.",
-    status: "todo",
-    priority: "Medium",
-    version: 1,
-    threadId: null,
-    comments: [],
-  },
-  {
-    id: "KIT-103",
-    title: "Record the 30-second demo",
-    description: "Show menu switching, native task handoff, and status sync.",
-    status: "in_review",
-    priority: "Medium",
-    version: 1,
-    threadId: null,
-    comments: ["Demo script drafted."],
-  },
-];
 let tasks = await loadTasks();
 
 const mimeTypes = {

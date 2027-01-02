@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
 import os from "node:os";
@@ -11,15 +11,18 @@ import { fileURLToPath } from "node:url";
 import sidebarConfig from "../sidebar.config.mjs";
 import { buildInjectionSource } from "../runtime/build-injection.mjs";
 import { publicConfig } from "../server/config.mjs";
+import { buildPages } from "./build-pages.mjs";
 import { prefillComposer, validateFrameRequest } from "./inject.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const files = [
   "server/index.mjs",
   "server/config.mjs",
+  "server/default-tasks.mjs",
   "scripts/codex.mjs",
   "scripts/inject.mjs",
   "scripts/sidebarctl.mjs",
+  "scripts/build-pages.mjs",
   "runtime/build-injection.mjs",
   "web/app.js",
   "web/bridge.js",
@@ -93,6 +96,39 @@ assert.throws(
   }, frameBaseUrl),
   /outside the configured local app/,
 );
+
+const pagesDirectory = await mkdtemp(path.join(os.tmpdir(), "codex-sidebar-kit-pages-"));
+try {
+  await buildPages(pagesDirectory);
+  const [builtHtml, builtApp, builtBridge, builtConfigText, builtTasksText] = await Promise.all([
+    readFile(path.join(pagesDirectory, "index.html"), "utf8"),
+    readFile(path.join(pagesDirectory, "app.js"), "utf8"),
+    readFile(path.join(pagesDirectory, "bridge.js"), "utf8"),
+    readFile(path.join(pagesDirectory, "demo", "config.json"), "utf8"),
+    readFile(path.join(pagesDirectory, "demo", "tasks.json"), "utf8"),
+  ]);
+  assert.match(builtHtml, /globalThis\.__SIDEBAR_KIT_DEMO__ = true;/);
+  assert.match(builtHtml, /href="\.\/styles\.css"/);
+  assert.match(builtHtml, /src="\.\/app\.js"/);
+  assert.match(builtHtml, /rel="canonical" href="https:\/\/forrestsweet\.github\.io\/codex-sidebar-kit\/"/);
+  assert.match(
+    builtHtml,
+    /property="og:image" content="https:\/\/forrestsweet\.github\.io\/codex-sidebar-kit\/social-card\.png"/,
+  );
+  assert.doesNotMatch(builtHtml, /(?:href|src)="\//);
+  assert.match(builtApp, /from "\.\/bridge\.js"/);
+  assert.doesNotMatch(builtApp, /from "\//);
+  assert.match(builtBridge, /codex-sidebar-kit-demo-tasks-v1/);
+  assert.equal(JSON.parse(builtConfigText).menus.length, 3);
+  const builtTasks = JSON.parse(builtTasksText);
+  assert.equal(builtTasks.length, 3);
+  assert.deepEqual(builtTasks.map((task) => task.id), ["KIT-101", "KIT-102", "KIT-103"]);
+  console.log("Pages preview verified: relative browser assets, demo data, and social metadata");
+} catch (error) {
+  await rm(pagesDirectory, { recursive: true, force: true });
+  throw error;
+}
+
 const prompt = "[scope] Verify the native composer handoff.";
 const insertedPrompts = [];
 let evaluateCalls = 0;
@@ -221,6 +257,7 @@ try {
   if (server.exitCode === null) server.kill("SIGTERM");
   if (restartedServer?.exitCode === null) restartedServer.kill("SIGTERM");
   await rm(dataDirectory, { recursive: true, force: true });
+  await rm(pagesDirectory, { recursive: true, force: true });
 }
 
 function assertHostRejected(port) {

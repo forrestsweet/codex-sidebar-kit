@@ -1,14 +1,24 @@
-import { apiFetch, codex } from "/bridge.js";
+import { apiFetch, codex, DEMO_TASKS_KEY } from "/bridge.js";
 
 const app = document.querySelector("#app");
-const menuId = globalThis.__CODEX_SIDEBAR_BOOT__?.menuId
-  || window.location.pathname.split("/").filter(Boolean).at(-1)
-  || "tasks";
+const demoMode = globalThis.__SIDEBAR_KIT_DEMO__ === true;
+const memoryStorage = new Map();
 let config;
+let activeMenu = null;
 let hostContext = null;
 let renderedMenuId = null;
 let renderedTasks = "";
-const memoryStorage = new Map();
+let demoTaskState = null;
+
+function initialMenuId() {
+  const embeddedMenu = globalThis.__CODEX_SIDEBAR_BOOT__?.menuId;
+  if (embeddedMenu) return embeddedMenu;
+  const requested = new URLSearchParams(window.location.search).get("menu");
+  if (requested) return requested;
+  return window.location.pathname.split("/").filter(Boolean).at(-1) || "tasks";
+}
+
+let menuId = initialMenuId();
 
 function storedValue(key) {
   try {
@@ -26,6 +36,15 @@ function storeValue(key, value) {
   }
 }
 
+function removeStoredValue(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    memoryStorage.delete(key);
+  }
+  memoryStorage.delete(key);
+}
+
 const escapeHtml = (value) => String(value)
   .replaceAll("&", "&amp;")
   .replaceAll("<", "&lt;")
@@ -33,7 +52,32 @@ const escapeHtml = (value) => String(value)
   .replaceAll('"', "&quot;")
   .replaceAll("'", "&#039;");
 
+function menuTabs(menu) {
+  if (codex.embedded()) return "";
+  return `
+    <nav class="view-tabs" aria-label="Preview views">
+      ${config.menus.map((candidate) => `
+        <a
+          href="?menu=${encodeURIComponent(candidate.id)}"
+          data-switch-menu="${escapeHtml(candidate.id)}"
+          ${candidate.id === menu.id ? 'aria-current="page"' : ""}
+        >${escapeHtml(candidate.label)}</a>`).join("")}
+    </nav>`;
+}
+
+function demoBanner() {
+  if (!demoMode) return "";
+  return `
+    <aside class="preview-banner" aria-label="Preview boundary">
+      <strong>Static browser demo</strong>
+      <span>Sample tasks change only in this browser. Native Codex handoff is disabled here.</span>
+    </aside>`;
+}
+
 function shell(content, menu) {
+  const modeLabel = demoMode
+    ? "Interactive preview"
+    : codex.embedded() ? "Connected to Codex" : "Browser preview";
   return `
     <main class="shell">
       <header class="topbar">
@@ -45,12 +89,14 @@ function shell(content, menu) {
           </div>
         </div>
         <div class="topbar-actions">
-          <span class="native-pill"><i></i>${codex.embedded() ? "Connected to Codex" : "Browser preview"}</span>
+          <span class="native-pill"><i></i>${modeLabel}</span>
           ${config.repositoryUrl
             ? `<a class="repository-button" href="${escapeHtml(config.repositoryUrl)}" target="_blank" rel="noreferrer">Repository <span>↗</span></a>`
             : ""}
         </div>
       </header>
+      ${menuTabs(menu)}
+      ${demoBanner()}
       ${content}
     </main>`;
 }
@@ -64,8 +110,71 @@ function statusLabel(status) {
   }[status] || status;
 }
 
+function handoffPrompt(task) {
+  return `[$sidebar-tasks] Process sidebar task ${task.id}. Read the task first, keep its status in sync, and return it for review when the work is verified.`;
+}
+
+async function copyText(value) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch {}
+  }
+  const field = document.createElement("textarea");
+  field.value = value;
+  field.setAttribute("readonly", "");
+  field.style.position = "fixed";
+  field.style.opacity = "0";
+  document.body.append(field);
+  field.select();
+  const copied = document.execCommand("copy");
+  field.remove();
+  if (!copied) throw new Error("Clipboard access is unavailable");
+}
+
+function demoTaskActions(task) {
+  const copyButton = `
+    <button class="run-task copy-prompt" data-task-id="${escapeHtml(task.id)}">
+      Copy handoff prompt <span>⧉</span>
+    </button>`;
+  if (task.status === "todo") {
+    return `${copyButton}
+      <button class="secondary simulate-task" data-task-id="${escapeHtml(task.id)}" data-next-status="in_progress">
+        Simulate pickup <span>→</span>
+      </button>`;
+  }
+  if (task.status === "in_progress") {
+    return `${copyButton}
+      <button class="secondary simulate-task" data-task-id="${escapeHtml(task.id)}" data-next-status="in_review">
+        Simulate review result <span>→</span>
+      </button>`;
+  }
+  return copyButton;
+}
+
+function nativeTaskActions(task) {
+  return `
+    ${task.status === "todo"
+      ? `<button class="run-task" data-task-id="${escapeHtml(task.id)}">Open in native Codex <span>→</span></button>`
+      : ""}
+    ${task.threadId
+      ? `<button class="open-thread secondary" data-thread-id="${escapeHtml(task.threadId)}">Open conversation</button>`
+      : ""}`;
+}
+
+async function loadTasks() {
+  if (demoMode && demoTaskState) return demoTaskState;
+  const response = await apiFetch("/api/tasks");
+  if (!response.ok) throw new Error(`Could not load tasks (HTTP ${response.status})`);
+  const payload = await response.json();
+  const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+  if (demoMode) demoTaskState = tasks;
+  return tasks;
+}
+
 async function tasksView(menu) {
-  const { tasks } = await apiFetch("/api/tasks").then((response) => response.json());
+  const tasks = await loadTasks();
   const serializedTasks = JSON.stringify(tasks);
   if (renderedMenuId === menu.id && renderedTasks === serializedTasks) return;
   renderedMenuId = menu.id;
@@ -85,12 +194,21 @@ async function tasksView(menu) {
             <p>${escapeHtml(task.description)}</p>
             ${task.comments.at(-1) ? `<blockquote>${escapeHtml(task.comments.at(-1))}</blockquote>` : ""}
             <div class="task-actions">
-              ${task.status === "todo" ? `<button class="run-task" data-task-id="${escapeHtml(task.id)}">Open in native Codex <span>→</span></button>` : ""}
-              ${task.threadId ? `<button class="open-thread secondary" data-thread-id="${escapeHtml(task.threadId)}">Open conversation</button>` : ""}
+              ${demoMode ? demoTaskActions(task) : nativeTaskActions(task)}
             </div>
           </article>`).join("") || `<div class="empty-column">Nothing here yet</div>`}
       </div>
     </section>`).join("");
+
+  const handoffPanel = demoMode
+    ? `<div class="demo-handoff-note">
+        <span>HANDOFF PROMPT</span>
+        <p>The installed macOS app prepares this task in the native composer. Here you can copy the same prompt and simulate the returned status.</p>
+      </div>`
+    : `<div class="workspace-field">
+        <label for="workspace">Workspace path</label>
+        <input id="workspace" value="${escapeHtml(storedValue("sidebar-kit-workspace") || hostContext?.workspacePath || "")}" placeholder="/absolute/path/to/project" />
+      </div>`;
 
   app.innerHTML = shell(`
     <section class="hero compact-hero">
@@ -98,40 +216,89 @@ async function tasksView(menu) {
         <span class="eyebrow">NATIVE AGENT HANDOFF</span>
         <h1>Your workflow stays here.<br />The work happens in Codex.</h1>
       </div>
-      <div class="workspace-field">
-        <label for="workspace">Workspace path</label>
-        <input id="workspace" value="${escapeHtml(storedValue("sidebar-kit-workspace") || hostContext?.workspacePath || "")}" placeholder="/absolute/path/to/project" />
-      </div>
+      ${handoffPanel}
     </section>
+    ${demoMode ? `
+      <section class="demo-toolbar">
+        <span><strong>Sample state</strong> · stored only in this browser</span>
+        <button id="reset-demo" type="button">Reset sample tasks</button>
+      </section>` : ""}
     <section class="board">${board}</section>
   `, menu);
 
   document.querySelector("#workspace")?.addEventListener("change", (event) => {
     storeValue("sidebar-kit-workspace", event.target.value.trim());
   });
-  document.querySelectorAll(".run-task").forEach((button) => button.addEventListener("click", async () => {
-    const task = tasks.find((candidate) => candidate.id === button.dataset.taskId);
-    const workspace = document.querySelector("#workspace")?.value.trim();
-    if (!workspace) {
-      button.textContent = "Add a workspace path first";
-      return;
-    }
-    storeValue("sidebar-kit-workspace", workspace);
-    button.disabled = true;
-    button.textContent = "Opening native Codex…";
-    try {
-      await codex.native.prepareTask({
-        workspace,
-        prompt: `[$sidebar-tasks] Process sidebar task ${task.id}. Read the task first, keep its status in sync, and return it for review when the work is verified.`,
-      });
-    } catch (error) {
-      button.disabled = false;
-      button.textContent = error.message;
-    }
-  }));
-  document.querySelectorAll(".open-thread").forEach((button) => button.addEventListener("click", () => {
-    void codex.native.openThread(button.dataset.threadId);
-  }));
+
+  document.querySelectorAll(".run-task:not(.copy-prompt)").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const task = tasks.find((candidate) => candidate.id === button.dataset.taskId);
+      const workspace = document.querySelector("#workspace")?.value.trim();
+      if (!task) return;
+      if (!workspace) {
+        button.textContent = "Add a workspace path first";
+        return;
+      }
+      storeValue("sidebar-kit-workspace", workspace);
+      button.disabled = true;
+      button.textContent = "Opening native Codex…";
+      try {
+        await codex.native.prepareTask({ workspace, prompt: handoffPrompt(task) });
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = error.message;
+      }
+    });
+  });
+
+  document.querySelectorAll(".copy-prompt").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const task = tasks.find((candidate) => candidate.id === button.dataset.taskId);
+      if (!task) return;
+      button.disabled = true;
+      const original = button.innerHTML;
+      try {
+        await copyText(handoffPrompt(task));
+        button.textContent = "Prompt copied";
+      } catch {
+        button.textContent = "Clipboard unavailable";
+      }
+      window.setTimeout(() => {
+        if (!button.isConnected) return;
+        button.disabled = false;
+        button.innerHTML = original;
+      }, 1_800);
+    });
+  });
+
+  document.querySelectorAll(".simulate-task").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const nextStatus = button.dataset.nextStatus;
+      if (!["in_progress", "in_review"].includes(nextStatus)) return;
+      const nextTasks = tasks.map((task) => (
+        task.id === button.dataset.taskId
+          ? { ...task, status: nextStatus, version: task.version + 1 }
+          : task
+      ));
+      demoTaskState = nextTasks;
+      storeValue(DEMO_TASKS_KEY, JSON.stringify(nextTasks));
+      renderedTasks = "";
+      await render();
+    });
+  });
+
+  document.querySelector("#reset-demo")?.addEventListener("click", async () => {
+    removeStoredValue(DEMO_TASKS_KEY);
+    demoTaskState = null;
+    renderedTasks = "";
+    await render();
+  });
+
+  document.querySelectorAll(".open-thread").forEach((button) => {
+    button.addEventListener("click", () => {
+      void codex.native.openThread(button.dataset.threadId);
+    });
+  });
 }
 
 function linksView(menu) {
@@ -174,6 +341,8 @@ function docsView(menu) {
 async function render() {
   config = await apiFetch("/api/config").then((response) => response.json());
   const menu = config.menus.find((candidate) => candidate.id === menuId) || config.menus[0];
+  menuId = menu.id;
+  activeMenu = menu;
   if (codex.embedded()) {
     try {
       hostContext = await codex.context.get();
@@ -183,13 +352,34 @@ async function render() {
   return views[menu.view](menu);
 }
 
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("[data-switch-menu]");
+  if (!link || codex.embedded()) return;
+  event.preventDefault();
+  menuId = link.dataset.switchMenu;
+  const url = new URL(window.location.href);
+  url.searchParams.set("menu", menuId);
+  window.history.replaceState(null, "", url);
+  renderedMenuId = null;
+  renderedTasks = "";
+  void render().catch((error) => {
+    app.innerHTML = `<pre class="fatal-error">${escapeHtml(error.stack || error.message)}</pre>`;
+  });
+});
+
 render().catch((error) => {
   app.innerHTML = `<pre class="fatal-error">${escapeHtml(error.stack || error.message)}</pre>`;
 });
 
 let refreshing = false;
 window.setInterval(() => {
-  if (menuId !== "tasks" || document.hidden || refreshing || document.activeElement?.id === "workspace") return;
+  if (
+    demoMode
+    || activeMenu?.id !== "tasks"
+    || document.hidden
+    || refreshing
+    || document.activeElement?.id === "workspace"
+  ) return;
   refreshing = true;
   void render().catch(() => {}).finally(() => {
     refreshing = false;

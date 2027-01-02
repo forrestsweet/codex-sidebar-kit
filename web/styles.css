@@ -7,7 +7,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 760px; min-height: 100vh; background: #f4f2ed; }
+body { margin: 0; min-width: 0; min-height: 100vh; overflow-x: hidden; background: #f4f2ed; }
 button, input { font: inherit; }
 a { color: inherit; text-decoration: none; }
 
@@ -25,17 +25,30 @@ a { color: inherit; text-decoration: none; }
 .repository-button span { color: #6a6a1c; font-size: 14px; }
 .repository-button:hover { border-color: #181815; transform: translateY(-1px); }
 
+.view-tabs { min-height: 50px; display: flex; align-items: stretch; gap: 4px; padding: 0 32px; overflow-x: auto; border-bottom: 1px solid #d8d5cc; background: rgba(255,255,255,.2); }
+.view-tabs a { display: inline-flex; align-items: center; padding: 0 16px; color: #716e66; border-bottom: 2px solid transparent; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.view-tabs a:hover { color: #181815; }
+.view-tabs a[aria-current="page"] { color: #181815; border-bottom-color: #181815; }
+.preview-banner { display: flex; align-items: center; gap: 10px; padding: 10px 32px; color: #4d512c; border-bottom: 1px solid #d8d5cc; background: #eef1d7; font-size: 12px; line-height: 1.45; }
+.preview-banner strong { flex: none; padding: 3px 7px; border-radius: 5px; background: #dfff67; color: #23251b; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
+
 .hero { padding: 88px 7vw 64px; border-bottom: 1px solid #d8d5cc; }
 .compact-hero { padding-top: 48px; padding-bottom: 38px; display: flex; align-items: end; justify-content: space-between; gap: 48px; }
 .eyebrow { display: inline-block; margin-bottom: 18px; color: #6a6a1c; font-size: 11px; font-weight: 800; letter-spacing: .16em; }
-.hero h1 { margin: 0; max-width: 900px; font-family: Georgia, "Times New Roman", serif; font-size: clamp(42px, 5.6vw, 80px); font-weight: 500; line-height: .98; letter-spacing: -.045em; }
-.compact-hero h1 { font-size: clamp(36px, 4vw, 58px); }
+.hero h1 { margin: 0; max-width: 900px; font-family: Georgia, "Times New Roman", serif; font-size: 64px; font-weight: 500; line-height: .98; letter-spacing: 0; }
+.compact-hero h1 { font-size: 48px; }
 .hero > p { max-width: 620px; margin: 26px 0 0; color: #66635c; font-size: 17px; line-height: 1.6; }
 .workspace-field { min-width: 320px; display: grid; gap: 8px; }
 .workspace-field label { color: #66635c; font-size: 12px; font-weight: 700; }
 .workspace-field input { width: 100%; padding: 12px 14px; color: #181815; border: 1px solid #cbc7bd; border-radius: 10px; outline: none; background: rgba(255,255,255,.66); }
 .workspace-field input:focus { border-color: #181815; box-shadow: 0 0 0 3px rgba(24,24,21,.08); }
+.demo-handoff-note { max-width: 420px; padding: 16px 18px; border: 1px solid #d0cdbf; border-radius: 12px; background: rgba(255,255,255,.48); }
+.demo-handoff-note > span { display: block; margin-bottom: 7px; color: #6a6a1c; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.demo-handoff-note p { margin: 0; color: #66635c; font-size: 13px; line-height: 1.55; }
 
+.demo-toolbar { min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 24px; border-bottom: 1px solid #d8d5cc; color: #66635c; font-size: 12px; }
+.demo-toolbar button { flex: none; padding: 7px 11px; border: 1px solid #c8c5bc; border-radius: 7px; background: transparent; color: #4f4d46; cursor: pointer; font-size: 11px; font-weight: 700; }
+.demo-toolbar button:hover { border-color: #181815; color: #181815; }
 .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: #d8d5cc; border-bottom: 1px solid #d8d5cc; }
 .task-column { min-height: 430px; padding: 24px; background: #f4f2ed; }
 .column-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
@@ -71,15 +84,48 @@ a { color: inherit; text-decoration: none; }
 .fatal-error { margin: 30px; white-space: pre-wrap; }
 
 @media (max-width: 980px) {
+  .topbar { height: auto; min-height: 76px; flex-wrap: wrap; gap: 14px; padding-top: 16px; padding-bottom: 16px; }
+  .view-tabs { padding: 0 20px; }
+  .preview-banner { align-items: flex-start; padding-right: 20px; padding-left: 20px; }
   .compact-hero { align-items: stretch; flex-direction: column; }
   .workspace-field { min-width: 0; }
+  .demo-handoff-note { max-width: none; }
   .board, .link-grid, .architecture { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .topbar { padding-right: 16px; padding-left: 16px; }
+  .topbar-actions { width: 100%; justify-content: space-between; }
+  .brand-lockup div > span { display: block; max-width: 280px; }
+  .view-tabs { padding: 0 8px; }
+  .view-tabs a { padding: 0 12px; }
+  .preview-banner { flex-wrap: wrap; padding: 10px 16px; }
+  .hero { padding: 54px 18px 42px; }
+  .compact-hero { padding-top: 38px; padding-bottom: 32px; gap: 28px; }
+  .hero h1 { font-size: 42px; }
+  .compact-hero h1 { font-size: 36px; }
+  .hero > p { font-size: 15px; }
+  .demo-toolbar { align-items: flex-start; padding: 12px 16px; }
+  .task-column { min-height: 0; padding: 18px 14px; }
+  .task-card { padding: 16px; }
+  .link-card { min-height: 210px; padding: 24px 18px; }
+  .architecture { padding: 18px 14px; }
+  .architecture article { min-height: 220px; padding: 22px; }
 }
 
 @media (prefers-color-scheme: dark) {
   :root, body, .shell { color: #eeeae1; background: #181817; }
   .shell { background: radial-gradient(circle at 88% 6%, rgba(199, 255, 75, .09), transparent 28%), #181817; }
-  .topbar, .hero { border-color: #35342f; }
+  .topbar, .hero, .view-tabs, .preview-banner, .demo-toolbar { border-color: #35342f; }
+  .view-tabs { background: rgba(255,255,255,.02); }
+  .view-tabs a { color: #a9a59b; }
+  .view-tabs a:hover, .view-tabs a[aria-current="page"] { color: #eeeae1; }
+  .view-tabs a[aria-current="page"] { border-bottom-color: #dfff67; }
+  .preview-banner { color: #d7daba; background: #27291f; }
+  .demo-handoff-note { border-color: #45433d; background: rgba(255,255,255,.04); }
+  .demo-handoff-note p, .demo-toolbar { color: #a9a59b; }
+  .demo-toolbar button { color: #cbc7bd; border-color: #45433d; }
+  .demo-toolbar button:hover { color: #eeeae1; border-color: #eeeae1; }
   .brand-mark { color: #181815; background: #dfff67; }
   .repository-button, .workspace-field input, .task-card, .architecture article { color: #eeeae1; border-color: #45433d; background: rgba(255,255,255,.04); }
   .board, .link-grid { background: #35342f; border-color: #35342f; }

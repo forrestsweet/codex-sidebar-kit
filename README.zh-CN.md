@@ -3,6 +3,11 @@
 <p align="center"><strong>为 Codex Desktop 增加自定义侧栏应用，并把工作交给原生 Codex 智能体。</strong></p>
 
 <p align="center">
+  <a href="https://forrestsweet.github.io/codex-sidebar-kit/"><strong>打开交互式浏览器预览</strong></a><br>
+  <sub>仅使用样例数据 · 原生交接只在已安装的 macOS 应用中运行</sub>
+</p>
+
+<p align="center">
   <a href="./README.md">English</a> · <strong>简体中文</strong>
 </p>
 
@@ -153,6 +158,16 @@ npm run dev
 
 然后访问 <http://127.0.0.1:43119/app/tasks>。
 
+也可以把同一份配置与示例任务构建为可部署到 GitHub Pages 的静态预览：
+
+```bash
+npm run build:pages
+```
+
+生成的 `_site/` 使用相对浏览器资源，只包含样例任务数据，不包含本地 API。
+任务看板允许访问者查看原生交接提示词、模拟智能体回写的状态，并重置样例，
+不会连接或启动 Codex。
+
 验证当前直接路径：
 
 ```bash
@@ -178,6 +193,14 @@ skills/     原生智能体工作流模板
 这是一个依赖非官方兼容层的早期预览项目。如果 Codex 更新导致菜单、内嵌页面或输入框预填失效，请提交[兼容性报告](https://github.com/forrestsweet/codex-sidebar-kit/issues/new?template=compatibility.yml)，并附上准确的 Codex 版本与脱敏后的复现步骤。
 
 欢迎 Pull Request。修改兼容性选择器或原生桥接行为之前，请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。后续版本与兼容工作统一通过 [GitHub Issues](https://github.com/forrestsweet/codex-sidebar-kit/issues) 跟踪。
+
+## 项目来源与 AI 披露
+
+本项目是独立实现。其源码、测试、文档与浏览器预览均为本仓库创建，没有复制
+或打包其他注入器实现，也不包含 OpenAI 应用资产。
+
+OpenAI Codex 在人工指导下协助实现、验证、文档编写与仓库维护。仓库公开
+保留验证路径，便于复核兼容行为与安全边界。
 
 ## 许可证
 
